@@ -1,214 +1,278 @@
+# Warehouse Swarm Coordination
 
-# Constraint-Aware Multi-Robot Swarm Coordination
+**A ROS 2 and Gazebo Classic research prototype for studying decentralized coordination and reactive navigation in multi-robot warehouse environments.**
 
-> **Decentralized multi-robot coordination and formation control for autonomous warehouse navigation using ROS2 and Gazebo.**
-
-<p align="center">
-  <b>ROS2</b> · <b>Gazebo</b> · <b>Multi-Robot Systems</b> · <b>Swarm Robotics</b> · <b>Formation Control</b> · <b>LiDAR</b>
+<p align="left">
+  <a href="https://github.com/ayulikhar/Warehouse-Swarm"><img src="https://img.shields.io/github/stars/ayulikhar/Warehouse-Swarm?style=flat-square&logo=github&label=stars" alt="GitHub stars"></a>
+  <a href="https://github.com/ayulikhar/Warehouse-Swarm/network/members"><img src="https://img.shields.io/github/forks/ayulikhar/Warehouse-Swarm?style=flat-square&logo=github&label=forks" alt="GitHub forks"></a>
+  <a href="https://github.com/ayulikhar/Warehouse-Swarm/issues"><img src="https://img.shields.io/github/issues/ayulikhar/Warehouse-Swarm?style=flat-square&logo=github" alt="GitHub issues"></a>
+  <img src="https://img.shields.io/github/languages/top/ayulikhar/Warehouse-Swarm?style=flat-square" alt="Top language">
+  <img src="https://img.shields.io/badge/ROS_2-Humble-22314E?style=flat-square&logo=ros" alt="ROS 2 Humble">
+  <img src="https://img.shields.io/badge/Simulator-Gazebo_Classic-orange?style=flat-square" alt="Gazebo Classic">
+  <img src="https://img.shields.io/badge/Status-Research_prototype-6f42c1?style=flat-square" alt="Research prototype">
 </p>
+
+---
 
 ## Overview
 
-This project explores how multiple autonomous robots can **coordinate, form groups, and navigate cluttered warehouse environments without relying on a centralized controller**.
+Warehouse-Swarm is an experimental multi-robot simulation project built around a simple question:
 
-The system implements two complementary coordination paradigms:
+> How can a small group of mobile robots coordinate their motion using local state information and lightweight behavioural rules?
 
-```text
-                    Multi-Robot Coordination
-                             │
-              ┌──────────────┴──────────────┐
-              ▼                             ▼
-       Swarm / Flocking              Formation Control
-              │                             │
-     Separation · Alignment          Leader → Follower
-          · Cohesion                  Distance Regulation
-              │                             │
-              └──────────────┬──────────────┘
-                             ▼
-                 Constraint-Aware Navigation
-                             │
-                       LiDAR Perception
-                             │
-                             ▼
-                    Collision Avoidance
-```
+The repository contains a single-robot navigation baseline and experimental multi-robot branches. The multi-robot controller uses a Boids-inspired combination of **separation, alignment and cohesion** to generate motion commands for three simulated differential-drive robots. A separate reactive controller uses LiDAR scans to avoid nearby obstacles.
 
-The same warehouse environment is used to compare **emergent swarm behavior** with **structured formation-based coordination**.
+The work is intended as a starting point for controlled experiments in decentralized robot coordination. It is a simulation prototype—not a validated warehouse deployment or a complete multi-robot navigation stack.
 
----
-# Demo
-<img width="400" height="225" alt="warehouse (1)" src="https://github.com/user-attachments/assets/3d7ddecb-b12f-4019-ad4a-5e3980709d0f" />
+## Repository scope
 
-## 🧠 Coordination Strategies
+The implementations are distributed across branches. They should not be interpreted as one fully integrated system.
 
-### Swarm Flocking
+| Branch | Scope |
+|---|---|
+| [`main`](https://github.com/ayulikhar/Warehouse-Swarm/tree/main) | Single-robot Gazebo warehouse setup with a reactive LiDAR obstacle-avoidance node |
+| [`swarm-v1-flocking`](https://github.com/ayulikhar/Warehouse-Swarm/tree/swarm-v1-flocking) | Three-robot setup and Boids-inspired flocking controller |
+| [`swarm-v2-override`](https://github.com/ayulikhar/Warehouse-Swarm/tree/swarm-v2-override) | Flocking controller with a basic LiDAR-triggered obstacle override |
+| [`swarm-v3-cafa`](https://github.com/ayulikhar/Warehouse-Swarm/tree/swarm-v3-cafa) | Experimental controller variant; inspect the branch source before comparing results |
 
-A decentralized Boids-inspired controller combines:
+The current source does **not** provide a verified leader–follower formation controller, centralized task allocator, shared global planner or complete SLAM/navigation pipeline. Those are possible extensions, not claimed features.
 
-* **Separation** — maintain safe inter-robot distances
-* **Alignment** — match neighboring robot headings
-* **Cohesion** — remain connected to the swarm
-* **Aggregation** — self-organize before coordinated motion
+## System architecture
 
-No single robot acts as a global coordinator; collective behavior emerges from local interactions.
+### Multi-robot state and command flow
 
-### Leader–Follower Formation
-
-A structured alternative uses a decentralized leader–follower topology:
+In the three-robot flocking implementation, the controller maintains a state record for each robot and subscribes to its odometry and laser scan topics. It publishes velocity commands independently for each robot.
 
 ```text
-Robot 1 (Leader)
-       │
-       ▼
-Robot 2 (Follower)
-       │
-       ▼
-Robot 3 (Follower)
+                  ROS 2 / Gazebo simulation
+                             |
+          +------------------+------------------+
+          |                  |                  |
+       robot1             robot2             robot3
+          |                  |                  |
+      /odom, /scan       /odom, /scan       /odom, /scan
+          |                  |                  |
+          +------------------+------------------+
+                             |
+                   Swarm controller node
+                             |
+             +---------------+---------------+
+             |               |               |
+          Boids rules    Neighbor state   Aggregation
+             |               |               |
+             +---------------+---------------+
+                             |
+                   Desired heading / speed
+                             |
+             +---------------+---------------+
+             |               |               |
+          /cmd_vel         /cmd_vel         /cmd_vel
 ```
 
-Followers regulate relative distance and heading while adapting their velocity during turns and obstacle interactions.
+The controller calculates each robot's motion from the available robot states. The implementation uses ROS 2 topics with per-robot namespaces; it does not implement a separate inter-robot communication protocol.
 
----
+### Coordination rules
 
-## Constraint-Aware Navigation
+The flocking controller combines three behavioural terms:
 
-Collective coordination alone is insufficient in a cluttered warehouse.
+| Rule | Purpose | Implementation |
+|---|---|---|
+| Separation | Reduce close-range crowding | Repulsive direction from nearby robots inside the separation radius |
+| Alignment | Align motion direction | Average heading direction of neighbouring robots |
+| Cohesion | Maintain group proximity | Direction toward the neighbours' centroid |
+| Aggregation | Reconnect separated robots | Steer toward the closest available robot when no neighbours are inside the neighbourhood radius |
 
-A priority-based safety layer uses **LiDAR observations** to override nominal swarm or formation commands when collision risks are detected.
+The weighted direction is formed from the three Boids terms:
 
 ```text
-Coordination Command
-        │
-        ▼
-   Safety Layer
-        │
-   ┌────┴────┐
-   │         │
-Clear      Obstacle
-   │         │
-   ▼         ▼
-Execute    Override
-Command    / Avoid
+v_desired = w_sep * v_sep
+          + w_align * v_align
+          + w_cohesion * v_cohesion
 ```
 
-This allows high-level collective behavior to coexist with local collision constraints.
+The desired direction is converted into an angular command. Linear speed is reduced as the commanded turn rate increases.
 
----
+### Reactive obstacle avoidance
 
-## ROS2 Architecture
+The single-robot baseline processes `LaserScan` readings in front, left and right angular sectors. It uses a small state machine:
 
-Each robot operates through its own ROS2 namespace and publishes local state and perception information.
+- **FORWARD:** move ahead while the front sector is clear.
+- **TURN_LEFT / TURN_RIGHT:** rotate when an obstacle enters the front threshold.
+- **Resume:** return to forward motion once the front clearance exceeds a release threshold.
 
-Representative interfaces include:
+The `swarm-v2-override` controller contains a simpler scan-triggered override: when its scan check detects a close return, it stops forward motion and commands a turn. This is a basic reactive behaviour, not a full local planner or safety-certified collision-avoidance system.
 
-```text
-/robotX/odom
-/robotX/scan
-/robotX/cmd_vel
-```
+**Integration note:** In the three-robot launch file, per-robot obstacle-avoidance nodes are started. The flocking controller also publishes to the robots' `cmd_vel` topics. Do not run both command-producing controllers against the same robot simultaneously without first resolving command arbitration; competing publishers can produce unpredictable motion.
 
-The architecture is designed around **decentralized ROS2 nodes**, allowing additional robots and coordination strategies to be introduced without redesigning the entire system.
+## Simulation configuration
 
-The repository separates the different coordination architectures into dedicated branches:
+The following values are controller configuration parameters found in the `swarm-v1-flocking` source. They are **not measured performance results**.
 
-* `feature/swarm-flocking` — decentralized flocking and constraint-aware navigation
-* `feature/leader-follower` — leader–follower formation and platooning
+| Parameter | Configured value |
+|---|---:|
+| Number of robot states | 3 |
+| Control timer period | 0.1 s (10 Hz target) |
+| Maximum linear command | 0.30 m/s |
+| Minimum linear command | 0.05 m/s |
+| Maximum angular command | 0.80 rad/s |
+| Separation radius | 1.50 m |
+| Neighbourhood radius | 4.00 m |
+| Separation weight | 2.50 |
+| Alignment weight | 1.00 |
+| Cohesion weight | 0.80 |
 
----
+Values are hard-coded in the current controller rather than exposed as ROS parameters. The control timer period indicates the configured callback interval; actual execution frequency has not been benchmarked.
 
-## Demonstrated Behaviors
+## Evaluation status
 
-| Behavior               | Approach                                       |
-| ---------------------- | ---------------------------------------------- |
-| **Flocking**           | Decentralized separation, alignment & cohesion |
-| **Aggregation**        | Self-organization before coordinated motion    |
-| **Platooning**         | Leader–follower formation                      |
-| **Obstacle Avoidance** | LiDAR-based local constraints                  |
-| **Turn Handling**      | Adaptive velocity and angular control          |
+Quantitative evaluation is not yet documented in this repository. No collision-rate, navigation-success, formation-error, travel-time or multi-run statistics are reported here.
 
-The project specifically explores the trade-off between **emergent coordination** and **structured formation control** under the same environmental constraints.
+For a reproducible comparison, the following metrics are recommended:
 
----
+| Metric | Definition | Status |
+|---|---|---|
+| Minimum inter-robot distance | Minimum pairwise separation over a run | Not measured |
+| Collision count | Number of robot–robot and robot–obstacle contacts | Not measured |
+| Group compactness | Mean distance from each robot to the group centroid | Not measured |
+| Heading alignment | Dispersion of robot headings over time | Not measured |
+| Task / route completion time | Simulated time to reach a defined endpoint or finish a trial | Not measured |
+| Control-loop frequency | Observed callback rate under simulation load | Not measured |
+| Repeatability | Variation across repeated runs and initial configurations | Not measured |
 
-## Key Contributions
+### Suggested experiment protocol
 
-* Decentralized multi-robot coordination using ROS2
-* Boids-inspired flocking and aggregation
-* Leader–follower formation control
-* LiDAR-based obstacle perception
-* Priority-based safety / constraint layer
-* Turn-aware velocity adaptation
-* Modular multi-agent architecture
-* Common simulation environment for comparing coordination strategies
+1. Fix the world, robot spawn positions and controller parameters.
+2. Run each controller with the same initial conditions.
+3. Record odometry, laser scans, velocity commands and contact/collision information.
+4. Repeat each condition with multiple initial configurations or random seeds.
+5. Report mean, standard deviation, number of trials and any excluded runs.
+6. Compare behaviours only when the tested controllers and conditions are clearly specified.
 
----
+Do not populate the table with estimates. Add results only after collecting and analysing simulation data.
 
-## Run
+## Software and dependencies
 
-### Requirements
+- Ubuntu Linux
+- ROS 2 Humble
+- Gazebo Classic with `gazebo_ros`
+- Python 3
+- `rclpy`
+- ROS 2 message packages: `geometry_msgs`, `nav_msgs`, `sensor_msgs`
+- `numpy` (used by the flocking controller branch)
+- `xacro` and `robot_state_publisher`
 
-* ROS2 Humble
-* Gazebo Classic
-* Python
-* `rclpy`
+Exact package versions and a pinned environment file are not currently provided.
 
-### Build
+## Build and run
+
+The commands below use the ROS 2 package layout in the repository. Run them from a ROS 2 Humble environment.
+
+### 1. Create a workspace and clone the repository
 
 ```bash
-cd ~/warehouse_robot_ws
+mkdir -p ~/warehouse_ws/src
+cd ~/warehouse_ws/src
+git clone https://github.com/ayulikhar/Warehouse-Swarm.git
+cd Warehouse-Swarm
+```
+
+### 2. Select a branch
+
+For the single-robot baseline:
+
+```bash
+git switch main
+```
+
+For the three-robot flocking implementation:
+
+```bash
+git switch swarm-v1-flocking
+```
+
+### 3. Install dependencies and build
+
+Return to the workspace root:
+
+```bash
+cd ~/warehouse_ws
+rosdep install --from-paths src --ignore-src -r -y
 colcon build
 source install/setup.bash
 ```
 
-### Launch
+### 4. Launch the simulation
 
 ```bash
 ros2 launch warehouse_robot warehouse_robot.launch.py
 ```
 
-### Flocking
+The launch file starts Gazebo, publishes the robot descriptions and spawns the robot model(s). In the multi-robot branch, it also starts the per-robot reactive obstacle-avoidance nodes.
+
+**Important:** The current multi-robot launch and flocking controller both publish velocity commands. Before running the flocking controller, disable or remove the per-robot obstacle-avoidance nodes from the launch configuration, or implement a single command-arbitration layer. Do not start competing controllers on the same `cmd_vel` topic.
+
+After resolving that controller integration, the flocking node is exposed as:
 
 ```bash
 ros2 run warehouse_robot swarm_controller_node
 ```
 
-### Leader–Follower / Platooning
+## ROS 2 interfaces
 
-```bash
-ros2 run warehouse_robot platooning_node
+The multi-robot controller uses the following per-robot interfaces:
+
+| Robot | Odometry input | LiDAR input | Velocity output |
+|---|---|---|---|
+| robot1 | `/robot1/odom` | `/robot1/scan` | `/robot1/cmd_vel` |
+| robot2 | `/robot2/odom` | `/robot2/scan` | `/robot2/cmd_vel` |
+| robot3 | `/robot3/odom` | `/robot3/scan` | `/robot3/cmd_vel` |
+
+The flocking controller reads odometry to estimate planar position and yaw. Although it subscribes to laser scans in the v1 branch, those readings are not used in the v1 Boids control calculation.
+
+## Limitations
+
+- Simulation only; no physical robot deployment is documented.
+- The flocking controller is configured for three named robots.
+- Behavioural weights and radii are hard-coded in the current implementation.
+- The v1 flocking calculation does not incorporate LiDAR obstacle repulsion.
+- The obstacle-avoidance node is reactive and does not perform mapping, localization or global path planning.
+- Controller arbitration between flocking and obstacle avoidance needs to be addressed before they are run together.
+- No automated test suite, benchmark dataset or quantitative evaluation results are currently documented.
+
+## Research directions
+
+Potential extensions include:
+
+- Adaptive behavioural weights under changing aisle density.
+- Explicit safety constraints integrated into the coordination controller.
+- Robust command arbitration between coordination and obstacle avoidance.
+- Scaling experiments with different swarm sizes and initial configurations.
+- Quantitative comparison of flocking parameters and coordination behaviours.
+- Integration with task allocation and a global navigation stack.
+
+These are proposed directions and are not part of the currently documented implementation.
+
+## Repository structure
+
+```text
+Warehouse-Swarm/
+├── src/
+│   └── warehouse_robot/
+│       ├── launch/
+│       ├── urdf/
+│       ├── worlds/
+│       └── warehouse_robot/
+│           ├── obstacle_avoidance_node.py
+│           └── swarm_controller_node.py  # available on swarm branches
+└── README.md
 ```
 
----
+## Author
 
-## Research Directions
-
-The current system provides a foundation for studying:
-
-* Multi-agent reinforcement learning
-* Distributed task allocation
-* Dynamic formation reconfiguration
-* Communication-constrained coordination
-* Warehouse traffic optimization
-* Decentralized path planning
-* Collision avoidance under dense traffic
-* Sim-to-real multi-robot deployment
-
-A natural next step is to move from hand-designed coordination rules toward **learned decentralized policies** while retaining explicit safety constraints.
+**Ayush Likhar**  
+Automation & Robotics Engineering  
+[GitHub](https://github.com/ayulikhar) · [LinkedIn](https://www.linkedin.com/in/ayush-likhar-2a067a273/)
 
 ---
 
-## Stack
-
-**ROS2 Humble · Gazebo Classic · Python · rclpy · LiDAR · Multi-Robot Systems**
-
----
-
-### 👤 Author
-
-**Ayush Likhar**
-
-Robotics · Multi-Agent Systems · Autonomous Systems · Robot Learning · Motion & Control
-
-<p align="center">
-  <i>From local interactions to collective intelligence.</i> 🤖
-</p>
+*This repository is an ongoing experimental project. Descriptions and evaluation status should be updated as implementations and repeatable results are added.*
