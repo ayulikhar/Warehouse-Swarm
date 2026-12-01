@@ -30,10 +30,16 @@ The implementations are distributed across branches. They should not be interpre
 
 | Branch | Scope |
 |---|---|
-| [`main`](https://github.com/ayulikhar/Warehouse-Swarm/tree/main) | Single-robot Gazebo warehouse setup with a reactive LiDAR obstacle-avoidance node |
-| [`swarm-v1-flocking`](https://github.com/ayulikhar/Warehouse-Swarm/tree/swarm-v1-flocking) | Three-robot setup and Boids-inspired flocking controller |
+| [`main`](https://github.com/ayulikhar/Warehouse-Swarm/tree/main) | Default branch; older single-robot warehouse simulation and reactive LiDAR obstacle-avoidance baseline |
+| [`two-bot-system`](https://github.com/ayulikhar/Warehouse-Swarm/tree/two-bot-system) | Two-robot system development snapshot |
+| [`three-bot-system`](https://github.com/ayulikhar/Warehouse-Swarm/tree/three-bot-system) | Three-robot system development snapshot |
+| [`multi-robot-test`](https://github.com/ayulikhar/Warehouse-Swarm/tree/multi-robot-test) | Multi-robot testing and integration work |
+| [`stable-working`](https://github.com/ayulikhar/Warehouse-Swarm/tree/stable-working) | Stable-working development snapshot |
+| [`swarm-v1-flocking`](https://github.com/ayulikhar/Warehouse-Swarm/tree/swarm-v1-flocking) | Three-robot setup with Boids-inspired separation, alignment, cohesion and aggregation behaviours |
 | [`swarm-v2-override`](https://github.com/ayulikhar/Warehouse-Swarm/tree/swarm-v2-override) | Flocking controller with a basic LiDAR-triggered obstacle override |
-| [`swarm-v3-cafa`](https://github.com/ayulikhar/Warehouse-Swarm/tree/swarm-v3-cafa) | Experimental controller variant; inspect the branch source before comparing results |
+| [`swarm-v3-cafa`](https://github.com/ayulikhar/Warehouse-Swarm/tree/swarm-v3-cafa) | Experimental controller variant; implementation should be reviewed before drawing performance comparisons |
+| [`nav2-integration`](https://github.com/ayulikhar/Warehouse-Swarm/tree/nav2-integration) | Zone-based goal-navigation development alongside the multi-robot codebase |
+| [`env-zones-stable`](https://github.com/ayulikhar/Warehouse-Swarm/tree/env-zones-stable) | Environment and zone configuration development snapshot |
 
 The current source does **not** provide a verified leader–follower formation controller, centralized task allocator, shared global planner or complete SLAM/navigation pipeline. Those are possible extensions, not claimed features.
 
